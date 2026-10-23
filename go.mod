@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	buf.build/gen/go/charmmtech/common/protocolbuffers/go v1.36.11-20260321204703-b9d8a9035244.1
-	connectrpc.com/connect v1.19.1
+	connectrpc.com/connect v1.21.0
 	connectrpc.com/cors v0.1.0
 	connectrpc.com/grpchealth v1.4.0
 	connectrpc.com/validate v0.6.0
