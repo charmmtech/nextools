@@ -2,7 +2,6 @@ package scopes
 
 import (
 	"context"
-	"fmt"
 
 	commonv1 "buf.build/gen/go/charmmtech/common/protocolbuffers/go/charmmtech/common/v1"
 	"github.com/charmmtech/nextools"
@@ -42,8 +41,8 @@ func WithTenantScope(ctx context.Context) func(db *gorm.DB) *gorm.DB {
 //
 // Default behavior:
 //   - Page defaults to 1 if not provided or <= 0
-//   - Limit defaults to 20 if not provided or <= 0
-//   - Sort field defaults to "{table}.created_at" if not provided
+//   - Limit defaults to 20 if not provided or <= 0, and is capped at 100
+//   - Sort field defaults to "{table}.created_at" if not provided; anything but a plain column name is ignored
 //   - the Sort direction defaults to "desc" if not specified or invalid
 //
 // Parameters:
@@ -62,7 +61,10 @@ func WithPaginationScope(pagination *commonv1.PageRequest, table string) func(db
 
 		limit := pagination.GetLimit()
 		if limit <= 0 {
-			limit = 20
+			limit = DefaultPageLimit
+		}
+		if limit > MaxPageLimit {
+			limit = MaxPageLimit
 		}
 
 		offset := (page - 1) * limit
@@ -70,23 +72,7 @@ func WithPaginationScope(pagination *commonv1.PageRequest, table string) func(db
 		// Apply limit and offset
 		db = db.Limit(int(limit)).Offset(int(offset))
 
-		// Sorting
-		sort := pagination.GetSort()
-		direction := pagination.GetDirection()
-
-		if sort == "" {
-			sort = fmt.Sprintf("%s.created_at", table)
-		}
-
-		order := "desc"
-		switch direction {
-		case commonv1.SortDirection_SORT_DIRECTION_ASC:
-			order = "asc"
-		case commonv1.SortDirection_SORT_DIRECTION_DESC:
-			order = "desc"
-		}
-
-		db = db.Order(fmt.Sprintf("%s %s", sort, order))
+		db = db.Order(orderBy(pagination, table+".created_at desc"))
 
 		return db
 	}
