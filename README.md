@@ -286,3 +286,21 @@ db := nextools.NewDatabase(
 ```
 
 Multiple builders can be registered and will all execute when `CreateViews` runs automatically. You can also call `db.CreateViews()` manually if you need to manage view creation outside of `Connect()`.
+
+## Checking staff permissions
+
+`nextools/access` keeps the access service's rules in memory: which permissions each staff role holds.
+
+```go
+rules := access.New(access.FromService(os.Getenv("ACCESS.URL"), tokens.Token, nil), logger)
+go rules.Run(ctx) // loads now, then every minute; call rules.Refresh on access.role.> events
+```
+
+`tokens.Token` returns an access token for the service's own Keycloak client, because only service accounts may read the rules.
+
+Adopt it in two steps, for RPCs that only staff call:
+
+1. Keep the service's own role check and call `rules.Compare(claims, procedure, "taxes.write", err)` with its answer. It only logs where the two disagree.
+2. When nothing is logged any more, replace the role check with `rules.Require(claims, "taxes.write")`. It refuses until the rules have loaded once, and keeps the last rules if the access service goes down.
+
+Country, ownership and partner approval aren't covered. The service still checks those itself.
