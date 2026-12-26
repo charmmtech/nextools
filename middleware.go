@@ -191,7 +191,7 @@ func (middleware *middleware) UnaryLoggingInterceptor() connect.UnaryInterceptor
 			duration := time.Since(start)
 
 			if err != nil {
-				if middleware.reporter != nil {
+				if middleware.reporter != nil && !isOrdinaryRefusal(ctx, err, request.Spec().IsClient) {
 					middleware.reporter.Capture(ctx, ErrorReport{
 						Message: "gRPC request failed",
 						Err:     err,

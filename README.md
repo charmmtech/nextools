@@ -206,6 +206,8 @@ The builder also returns `UnaryTenantMismatchInterceptor`, `UnaryLoggingIntercep
 
 For request failures, `UnaryLoggingInterceptor()` reports the exception through the configured `ErrorReporter` first, then logs it, marking the log path to avoid duplicate external reporting.
 
+Ordinary refusals are logged but not reported: not found, already exists, permission denied, unauthenticated, and calls the caller cancelled. They are still reported when they hide a broken database or network, or when another service refuses our own call. Wrap an error with `nextools.AlwaysReport(err)` to have it reported whatever its code.
+
 ## Context helper
 
 `ContextHelper` exposes helpers for pulling tenant IDs, supplier/influencer headers, tokens, and the parsed `Claims` struct from contexts or gRPC requests.
