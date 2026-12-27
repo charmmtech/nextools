@@ -230,10 +230,34 @@ Use `nextools.NewContextHelper(authenticator)` when you only need the defaults, 
 * `WithDialect`, `WithSqlitePath`, `WithPostgresDSN` – override how the engine connects.
 * `WithLogger` – log lifecycle events to your `LoggerClient`.
 * `WithMaxRetries`, `WithBackoffStrategy` – tune connect retries.
+* `WithPool` – change this service's connection limits (see below).
 * `WithSequenceName`, `WithIndexHook`, `EnablePostGIS` – infrastructure helpers.
 * `WithSeeders`/`WithSeedCheckModels` and `WithViewBuilder` – seeding/view wiring.
 
 Call `db.Connect()` once the options are configured; the engine retries connections, auto migrates your models, runs index hooks, and then executes view builders before seeding so production data is preserved.
+
+### Connections and pool
+
+Every service gets its connection string and pool limits from here, so don't call `SetMaxOpenConns` and friends in a service. `Connect()` reads:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DB.HOST`, `DB.PORT`, `DB.NAME`, `DB.USER`, `DB.PASS` | none | Where to connect. In production this is PgBouncer (`pgbouncer`, `6432`). |
+| `DB.MAX_OPEN_CONNS` | `10` | Most connections open at once, per service instance. |
+| `DB.MAX_IDLE_CONNS` | `4` | Unused connections kept open. |
+| `DB.CONN_MAX_LIFETIME` | `30m` | A connection is replaced after this long. |
+| `DB.CONN_MAX_IDLE_TIME` | `5m` | An unused connection is closed after this long. |
+| `DB.CONNECT_TIMEOUT` | `10s` | How long to wait for a new connection. |
+| `DB.SSLMODE` | unset | Postgres `sslmode`, when it is needed. |
+| `DB.QUERY_MODE` | `cache_describe` | How pgx runs queries. The default is safe behind PgBouncer. |
+
+The variables win over `nextools.WithPool(nextools.PoolConfig{MaxOpenConns: 20})`, which wins over the defaults. An invalid value is logged and ignored. `WithPostgresDSN` replaces the whole connection string, so add `default_query_exec_mode=cache_describe` to it yourself.
+
+PgBouncer runs in transaction mode: a server connection belongs to you only for one transaction. So:
+
+* Use `pg_advisory_xact_lock` inside a transaction, never `pg_advisory_lock`.
+* Don't use `LISTEN`, `SET` without `LOCAL`, or temporary tables outside a transaction.
+* Inside `db.Transaction(func(tx *gorm.DB) error { ... })` use only `tx`. Using the outer `db` takes a second connection, and enough of those at once block each other.
 
 ### Seeding
 

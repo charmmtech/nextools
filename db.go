@@ -37,6 +37,7 @@ type gormDB struct {
 	seedCheckModels []interface{}
 	logger          LoggerClient
 	enablePostGIS   bool
+	pool            PoolConfig
 }
 
 const (
@@ -260,10 +261,12 @@ func (db *gormDB) Connect() {
 		time.Sleep(wait)
 	}
 
-	sqlDB, _ := db.engine.DB()
-	sqlDB.SetMaxIdleConns(10)
-	sqlDB.SetMaxOpenConns(100)
-	sqlDB.SetConnMaxLifetime(time.Hour * 8765)
+	sqlDB, err := db.engine.DB()
+	if err != nil {
+		db.logf(LevelFatal, "[🧨] unable to reach the connection pool: %v [🧨]", err)
+		os.Exit(1)
+	}
+	db.applyPool(sqlDB)
 
 	if err := sqlDB.Ping(); err != nil {
 		db.logf(LevelWarn, "[🧨] error pinging database! [🧨]")
@@ -310,13 +313,7 @@ func (db *gormDB) loadSqliteDB() (*gorm.DB, error) {
 func (db *gormDB) loadPostgresDB() (*gorm.DB, error) {
 	dsn := db.postgresDSN
 	if dsn == "" {
-		dsn = fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s",
-			os.Getenv("DB.HOST"),
-			os.Getenv("DB.USER"),
-			os.Getenv("DB.PASS"),
-			os.Getenv("DB.NAME"),
-			os.Getenv("DB.PORT"),
-		)
+		dsn = db.postgresDSNFromEnv()
 	}
 
 	return gorm.Open(postgres.Open(dsn), db.GetConfig())
