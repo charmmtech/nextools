@@ -19,11 +19,13 @@ import (
 const (
 	// ContextKeyUser is used to store the authenticated user's claims in context.
 	ContextKeyUser = "UserClaimsKey"
-	XCountryKey    = "x-country-iso2"
-	XStateKey      = "X-state-iso2"
-	XSupplierKey   = "x-supplier"
-	XInfluencerKey = "x-influencer"
-	XAgent         = "x-agent"
+	// ContextKeyToken is used to store the authenticated user's own access token in context.
+	ContextKeyToken = "UserTokenKey"
+	XCountryKey     = "x-country-iso2"
+	XStateKey       = "X-state-iso2"
+	XSupplierKey    = "x-supplier"
+	XInfluencerKey  = "x-influencer"
+	XAgent          = "x-agent"
 )
 
 type Claims struct {
@@ -79,6 +81,30 @@ func (c *Claims) IsExpired() bool {
 
 func (c *Claims) HasRole(role string) bool {
 	return slices.Contains(c.RealmAccess.Roles, role)
+}
+
+// IsStaffRole reports whether a realm role is one of the console's. The others belong to customers and
+// partners, or to Keycloak itself.
+func IsStaffRole(role string) bool {
+	switch role {
+	case "", "User", "Supplier", "Influencer", "Agent", "offline_access", "uma_authorization":
+		return false
+	}
+	return !strings.HasPrefix(role, "default-roles-")
+}
+
+// IsStaff reports whether the person holds any staff role.
+func (c *Claims) IsStaff() bool {
+	return slices.ContainsFunc(c.RealmAccess.Roles, IsStaffRole)
+}
+
+// KeptToRegion reports whether a staff member works in one region and not the whole country: every
+// Campaign Manager, and anyone else whose account has a region, but never Root or a Country Manager.
+func (c *Claims) KeptToRegion() bool {
+	if c.HasRole("Campaign Manager") {
+		return true
+	}
+	return c.State != "" && c.IsStaff() && !c.HasRole("Root") && !c.HasRole("Country Manager")
 }
 
 func (c *Claims) IsClientToken() bool {

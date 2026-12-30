@@ -315,18 +315,20 @@ Multiple builders can be registered and will all execute when `CreateViews` runs
 
 ## Checking staff permissions
 
-`nextools/access` keeps the access service's rules in memory: which permissions each staff role holds.
+`nextools/access` answers "may the person making this call do that?" in a handler, after the token interceptor:
 
 ```go
-rules := access.New(access.FromService(os.Getenv("ACCESS.URL"), tokens.Token, nil), logger)
-go rules.Run(ctx) // loads now, then every minute; call rules.Refresh on access.role.> events
+if err := access.Require(ctx, access.TaxesManage); err != nil {
+    return nil, err
+}
 ```
 
-`tokens.Token` returns an access token for the service's own Keycloak client, because only service accounts may read the rules.
+Any one of the permissions given is enough. Root holds them all, and service accounts hold none, so decide about those first. `access.Can` is the same as a yes or no, and `access.RequireGrant` checks who may give out a staff role. It asks the access service with the person's own token and shares each answer for 30 seconds between people with the same roles, so it needs no secret. `ACCESS.URL` is optional and defaults to `http://access:8080`.
 
-Adopt it in two steps, for RPCs that only staff call:
+The names are in `access/names.go`. Each feature has a permission to read it, one to manage it, or both; managing includes reading.
 
-1. Keep the service's own role check and call `rules.Compare(claims, procedure, "taxes.write", err)` with its answer. It only logs where the two disagree.
-2. When nothing is logged any more, replace the role check with `rules.Require(claims, "taxes.write")`. It refuses until the rules have loaded once, and keeps the last rules if the access service goes down.
+Permissions say what someone may do, not where. The service still checks country, region, ownership and partner approval itself; `claims.KeptToRegion()` says who works in one region only.
 
-Country, ownership and partner approval aren't covered. The service still checks those itself.
+In tests, fix the answer with `access.WithPermissions(ctx, access.TaxesRead)` and `access.WithGrants(ctx, "Finance")`.
+
+`access.New` keeps every role's rules in memory instead, for a service that needs them all. Only service accounts may read those.
