@@ -85,6 +85,7 @@ func (middleware *sseMiddleware) AuthMiddleware(next http.HandlerFunc) http.Hand
 		}
 
 		newCtx := context.WithValue(ctx, ContextKeyUser, claims)
+		newCtx = context.WithValue(newCtx, ContextKeyToken, token)
 
 		next.ServeHTTP(w, r.WithContext(newCtx))
 	}
@@ -134,7 +135,7 @@ func (middleware *middleware) UnaryTenantMismatchInterceptor() connect.UnaryInte
 				return nil, connect.NewError(connect.CodePermissionDenied, errors.New("tenant country mismatch"))
 			}
 
-			if claims.HasRole("Campaign Manager") && stateIso2 != "" && stateIso2 != claims.State {
+			if claims.KeptToRegion() && stateIso2 != "" && stateIso2 != claims.State {
 				return nil, connect.NewError(connect.CodePermissionDenied, errors.New("tenant region mismatch"))
 			}
 
@@ -168,6 +169,7 @@ func (middleware *middleware) UnaryTokenInterceptor(routes ...string) connect.Un
 			}
 
 			newCtx := context.WithValue(ctx, ContextKeyUser, claims)
+			newCtx = context.WithValue(newCtx, ContextKeyToken, token)
 			return next(newCtx, req)
 		}
 	}
@@ -260,7 +262,7 @@ func (middleware *middleware) TenantHeaderInterceptor(routes ...string) connect.
 				newCtx = context.WithValue(newCtx, XStateKey, state)
 			}
 
-			if claims.HasRole("Campaign Manager") && state == "" {
+			if claims.KeptToRegion() && state == "" {
 				return nil, status.Errorf(codes.InvalidArgument, "missing required X-State-Iso2 header")
 			}
 
